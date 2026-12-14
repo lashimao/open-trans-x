@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>open-trans-x</title>
+  <style>
+    :root {
+      --ink: #1c1410;
+      --paper: #f3ead9;
+      --line: #d7cbb3;
+      --muted: #6e6458;
+      --gdut: #9b1d2e;
+      --gz: #2c5f4a;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--paper); color: var(--ink); }
+    body {
+      font: 15px/1.45 "Iowan Old Style", "Source Han Serif SC", "Songti SC", "Noto Serif SC", Georgia, serif;
+      min-height: 100vh;
+    }
+    header {
+      padding: 28px 20px 16px;
+      border-bottom: 3px solid var(--ink);
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 28px;
+      letter-spacing: 0.04em;
+      margin: 0 0 6px;
+      font-weight: 700;
+    }
+    .meta { color: var(--muted); font-size: 13px; }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      position: sticky;
+      top: 0;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+      z-index: 2;
+    }
+    input[type="search"] {
+      flex: 1 1 220px;
+      min-width: 180px;
+      border: 1px solid var(--ink);
+      background: #fffaf1;
+      color: var(--ink);
+      padding: 8px 10px;
+      font: inherit;
+      outline: none;
+    }
+    button.filter {
+      border: 1px solid var(--ink);
+      background: transparent;
+      color: var(--ink);
+      padding: 7px 10px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.filter.on { background: var(--ink); color: var(--paper); }
+    #count { color: var(--muted); font-size: 13px; }
+    main { max-width: 1100px; margin: 0 auto; padding: 0 20px 48px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    th { font-size: 12px; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+    a { color: var(--ink); }
+    .u { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 13px; }
+    .tag { display: inline-block; font-size: 11px; letter-spacing: 0.06em; margin-right: 6px; }
+    .tag.gdut { color: var(--gdut); }
+    .tag.gz { color: var(--gz); }
+    .loc { color: var(--muted); font-size: 13px; }
+    .bio { font-size: 14px; }
+    tr.gone { display: none; }
+    footer { max-width: 1100px; margin: 0 auto; padding: 0 20px 40px; color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>open-trans-x</h1>
+    <p class="meta" id="meta">读取中</p>
+  </header>
+  <div class="bar">
+    <input type="search" id="q" placeholder="搜账号、地点、简介" autocomplete="off">
+    <button class="filter on" data-f="all" type="button">全部</button>
+    <button class="filter" data-f="gz" type="button">广东</button>
+    <button class="filter" data-f="gdut" type="button">广工</button>
+    <span id="count"></span>
+  </div>
+  <main>
+    <table>
+      <thead>
+        <tr>
+          <th>账号</th>
+          <th>关系</th>
+          <th>地点</th>
+          <th>简介</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <footer id="foot"></footer>
+  <script>
+    let accounts = [];
+    let filter = "all";
+    const q = document.getElementById("q");
+    const tbody = document.getElementById("rows");
+
+    function show(row) {
+      const query = q.value.trim().toLowerCase();
+      if (filter === "gz" && !row.guangdong) return false;
+      if (filter === "gdut" && !row.gdut) return false;
+      if (!query) return true;
+      const blob = [row.username, row.name, row.location, row.description, row.relation].join(" ").toLowerCase();
+      return blob.includes(query);
+    }
+
+    function paint() {
+      let n = 0;
+      for (const tr of tbody.children) {
+        const ok = show(accounts[Number(tr.dataset.i)]);
+        tr.classList.toggle("gone", !ok);
+        if (ok) n += 1;
+      }
+      document.getElementById("count").textContent = n + " / " + accounts.length;
+    }
+
+    function el(tag, cls, text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text) n.textContent = text;
+      return n;
+    }
+    fetch("data/accounts.json").then(r => r.json()).then(data => {
+      accounts = data.accounts;
+      document.getElementById("meta").textContent =
+        data.snapshot + " · " + data.count + " 个 · 起点 @" + data.seed + " · 广东 " + data.guangdong + " · 广工 " + data.gdut;
+      document.getElementById("foot").textContent = "公开简介快照，不是线下核实。";
+      const frag = document.createDocumentFragment();
+      accounts.forEach((row, i) => {
+        const tr = document.createElement("tr");
+        tr.dataset.i = String(i);
+        const acc = document.createElement("td");
+        const a = el("a", "u", "@" + row.username);
+        a.href = row.url;
+        acc.appendChild(a);
+        const sub = document.createElement("div");
+        if (row.gdut) sub.appendChild(el("span", "tag gdut", "广工"));
+        if (row.guangdong) sub.appendChild(el("span", "tag gz", "广东"));
+        if (row.name) sub.appendChild(document.createTextNode(row.name));
+        acc.appendChild(sub);
+        tr.appendChild(acc);
+        tr.appendChild(el("td", "", row.relation || ""));
+        tr.appendChild(el("td", "loc", row.location || ""));
+        tr.appendChild(el("td", "bio", row.description || ""));
+        frag.appendChild(tr);
+      });
+      tbody.appendChild(frag);
+      paint();
+    });
+
+    q.addEventListener("input", paint);
+    document.querySelectorAll("button.filter").forEach(btn => {
+      btn.addEventListener("click", () => {
+        filter = btn.dataset.f;
+        document.querySelectorAll("button.filter").forEach(b => b.classList.toggle("on", b === btn));
+        paint();
+      });
+    });
+  </script>
+</body>
+</html>
